@@ -2117,7 +2117,7 @@ export function PromptBoxInternal({
         syncTriggerStateRef.current(updatedEditor);
         scheduleRevealEditorSelection();
       },
-      onUpdate({ editor: updatedEditor, transaction }) {
+      onUpdate({ editor: updatedEditor, transaction, appendedTransactions }) {
         if (skipEditorChangeRef.current) return;
         const dismissedTrigger = dismissedTriggerRef.current;
         if (
@@ -2125,17 +2125,17 @@ export function PromptBoxInternal({
           transaction.docChanged &&
           !isRestoringAppliedMentionRef.current
         ) {
-          const mappedStart = transaction.mapping.mapResult(
-            dismissedTrigger.start,
-            1,
-          );
-          dismissedTriggerRef.current = mappedStart.deleted
+          let { start, end } = dismissedTrigger;
+          let deleted = false;
+          for (const { mapping } of [transaction, ...appendedTransactions]) {
+            const mappedStart = mapping.mapResult(start, 1);
+            deleted ||= mappedStart.deleted;
+            start = mappedStart.pos;
+            end = mapping.map(end, -1);
+          }
+          dismissedTriggerRef.current = deleted
             ? null
-            : {
-                ...dismissedTrigger,
-                start: mappedStart.pos,
-                end: transaction.mapping.map(dismissedTrigger.end, -1),
-              };
+            : { ...dismissedTrigger, start, end };
         }
         const nextValue = promptEditorValueFromDoc(updatedEditor.state.doc);
         lastSyncedEditorValueRef.current = nextValue;

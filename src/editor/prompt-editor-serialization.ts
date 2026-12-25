@@ -202,12 +202,28 @@ function selectionCoversWholeLines({ $from, $to }: Selection): boolean {
   return startsLine && endsLine;
 }
 
+/**
+ * Select all takes whole blocks, unlike a selection made with the mouse. The
+ * paragraphs at its edges would then be pasted as lines of their own, with
+ * line breaks nobody selected. Open, they join the text around the cursor.
+ */
+function openEdgeParagraphs(slice: Slice): Slice {
+  const { content, openStart, openEnd } = slice;
+  const opens = (node: ProseMirrorNode | null) =>
+    node?.type.name === "paragraph" ? 1 : 0;
+  return new Slice(
+    content,
+    openStart || opens(content.firstChild),
+    openEnd || opens(content.lastChild),
+  );
+}
+
 export function promptEditorCopiedSlice(
   slice: Slice,
   selection: Selection,
 ): Slice {
   if (selectionCoversWholeLines(selection)) {
-    return slice;
+    return openEdgeParagraphs(slice);
   }
 
   const schema = selection.$from.doc.type.schema;

@@ -40,6 +40,7 @@ import {
   SourceModeGuard,
 } from "./markdown/input-rules";
 import { getEditorMode } from "./markdown/mode";
+import { MarkdownPasteExtension } from "./markdown/paste";
 
 interface PromptEditorExtensionsOptions extends PromptDecorationExtensionOptions {
   getPlaceholder: () => string;
@@ -145,6 +146,7 @@ export function promptEditorExtensions({
       placeholder: () => getPlaceholder(),
     }),
     MarkdownInputExtension,
+    MarkdownPasteExtension,
     SourceModeGuard,
     PromptMentionExtension,
     PromptDecorationExtension.configure({

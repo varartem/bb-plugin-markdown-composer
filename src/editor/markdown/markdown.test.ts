@@ -6,6 +6,7 @@ import { TextSelection } from "@tiptap/pm/state";
 import { afterEach, describe, expect, it } from "vitest";
 import { promptEditorExtensions } from "../prompt-editor-extensions";
 import {
+  promptEditorCopiedSlice,
   promptEditorSerializationFromDoc,
   promptEditorValueFromDoc,
 } from "../prompt-editor-serialization";
@@ -284,6 +285,73 @@ describe("pasting Markdown", () => {
     expect(editor.state.doc.textContent).toContain("- **a**");
     editor.commands.undo();
     expect(text()).toBe("intro");
+    editor.commands.redo();
+    editor.commands.redo();
+    expect(text()).toBe("intro\n\n- **a**\n- b");
     editor.destroy();
+  });
+
+  it("draws the page and saves the draft once", async () => {
+    const { pasteMarkdown } = await import("./paste");
+    let updates = 0;
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions,
+      content: parseMarkdown("", []),
+      onUpdate: () => {
+        updates += 1;
+      },
+    });
+    let draws = 0;
+    const updateState = editor.view.updateState.bind(editor.view);
+    editor.view.updateState = (state) => {
+      draws += 1;
+      updateState(state);
+    };
+    pasteMarkdown(editor, "# Title\n\n- **a**\n- b", (tr) => tr);
+    expect({ draws, updates }).toEqual({ draws: 1, updates: 1 });
+    editor.destroy();
+  });
+});
+
+describe("copying everything", () => {
+  function copyAllAndPaste(content: string, into = ""): string {
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions,
+      content: parseMarkdown(content, []),
+      editorProps: {
+        transformCopied: (slice, view) =>
+          promptEditorCopiedSlice(slice, view.state.selection),
+      },
+    });
+    editor.commands.selectAll();
+    const { dom } = editor.view.serializeForClipboard(
+      editor.state.selection.content(),
+    );
+    editor.commands.setContent(parseMarkdown(into, []));
+    editor.commands.focus("end");
+    // jsdom has no ClipboardEvent, which pasteHTML would make by itself.
+    const event = new Event("paste") as ClipboardEvent;
+    editor.view.pasteHTML(dom.innerHTML, event);
+    editor.view.pasteHTML(dom.innerHTML, event);
+    const { text } = promptEditorValueFromDoc(editor.state.doc);
+    editor.destroy();
+    return text;
+  }
+
+  it("adds no line break around a single line", () => {
+    expect(copyAllAndPaste("word")).toBe("wordword");
+    expect(copyAllAndPaste("word", "before:")).toBe("before:wordword");
+    expect(copyAllAndPaste("**bold** word")).toBe("**bold** word**bold** word");
+  });
+
+  it("keeps the line breaks between lines", () => {
+    expect(copyAllAndPaste("one\ntwo", "0:")).toBe("0:one\ntwoone\ntwo");
+  });
+
+  it("keeps blocks as blocks", () => {
+    expect(copyAllAndPaste("- a\n- b", "before")).toContain("before\n\n- a\n- b");
+    expect(copyAllAndPaste("# Title", "before")).toContain("before\n\n# Title");
   });
 });

@@ -1,7 +1,7 @@
-import type { Editor } from "@tiptap/core";
+import { Extension, type Editor } from "@tiptap/core";
 import { closeHistory } from "@tiptap/pm/history";
 import { Fragment, Slice, type Schema } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { parseMarkdown } from "./parse";
 
 const FENCE = /^\s{0,3}(```|~~~)/mu;
@@ -74,6 +74,53 @@ function plainSlice(schema: Schema, text: string): Slice {
   return new Slice(content, 1, 1);
 }
 
+interface PendingFormat {
+  from: number;
+  to: number;
+  formatted: Slice;
+  decorate: (transaction: Transaction) => Transaction;
+}
+
+const markdownPasteKey = new PluginKey<undefined>("markdownPaste");
+
+/**
+ * Replaces the literal text of a Markdown paste with its formatted form. The
+ * replacement is appended to the paste, so the page is drawn once, and closes
+ * the history group, so it stays an undo step of its own.
+ */
+export const MarkdownPasteExtension = Extension.create({
+  name: "markdownPaste",
+  // Ahead of autolink and the others that react to the pasted text.
+  priority: 1_000,
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: markdownPasteKey,
+        appendTransaction(transactions, _oldState, newState) {
+          const index = transactions.findIndex((transaction) =>
+            transaction.getMeta(markdownPasteKey),
+          );
+          const paste: PendingFormat | undefined =
+            transactions[index]?.getMeta(markdownPasteKey);
+          if (!paste) return null;
+          let { from, to } = paste;
+          for (const later of transactions.slice(index + 1)) {
+            from = later.mapping.map(from, -1);
+            to = later.mapping.map(to);
+          }
+          return paste
+            .decorate(
+              closeHistory(newState.tr)
+                .replaceRange(from, to, paste.formatted)
+                .setMeta("uiEvent", "paste"),
+            )
+            .scrollIntoView();
+        },
+      }),
+    ];
+  },
+});
+
 /**
  * Pastes Markdown in two undo steps: the literal text first, then its
  * formatted form, so one Cmd+Z returns exactly what was on the clipboard.
@@ -89,13 +136,17 @@ export function pasteMarkdown(
 
   const start = view.state.selection.from;
   const literal = view.state.tr.replaceSelection(plainSlice(schema, text));
-  const from = literal.mapping.map(start, -1);
-  const to = literal.selection.from;
-  view.dispatch(decorate(literal.setMeta("uiEvent", "paste")).scrollIntoView());
-  view.dispatch(closeHistory(view.state.tr));
-
-  const formattedTr = view.state.tr.replaceRange(from, to, formatted);
-  view.dispatch(decorate(formattedTr.setMeta("uiEvent", "paste")).scrollIntoView());
+  const pending: PendingFormat = {
+    from: literal.mapping.map(start, -1),
+    to: literal.selection.from,
+    formatted,
+    decorate,
+  };
+  view.dispatch(
+    decorate(literal.setMeta("uiEvent", "paste"))
+      .setMeta(markdownPasteKey, pending)
+      .scrollIntoView(),
+  );
 }
 
 /** A plain-text paste, one paragraph per line, without any formatting. */
