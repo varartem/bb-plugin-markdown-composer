@@ -16,7 +16,9 @@ const STORAGE_KEY = `bb-plugin-markdown-composer:docs:v${SCHEMA_VERSION}`;
 const MAX_SLOTS = 80;
 const MAX_SENT = 30;
 const MAX_PERSISTED_CHARS = 40_000;
+/** Written once typing pauses, at the latest after the longer time. */
 const PERSIST_DELAY_MS = 1_000;
+const PERSIST_MAX_DELAY_MS = 10_000;
 
 interface Entry {
   key: string;
@@ -26,6 +28,7 @@ interface Entry {
 const slots = new Map<string, Entry>();
 let sentCounter = 0;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
+let persistBefore = 0;
 
 function textKey(text: string, mentions: readonly ComposerMention[]): string {
   return mentions.length === 0
@@ -69,9 +72,21 @@ function persist(): void {
 }
 
 function schedulePersist(): void {
-  if (persistTimer !== null) return;
-  persistTimer = setTimeout(persist, PERSIST_DELAY_MS);
+  const now = Date.now();
+  if (persistTimer === null) persistBefore = now + PERSIST_MAX_DELAY_MS;
+  else clearTimeout(persistTimer);
+  persistTimer = setTimeout(
+    persist,
+    Math.max(0, Math.min(PERSIST_DELAY_MS, persistBefore - now)),
+  );
 }
+
+// Nothing that was typed right before the window closes is lost.
+globalThis.addEventListener?.("pagehide", () => {
+  if (persistTimer === null) return;
+  clearTimeout(persistTimer);
+  persist();
+});
 
 function touch(slot: string, entry: Entry): void {
   slots.delete(slot);

@@ -29,12 +29,12 @@ import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions/undo-redo";
 import { TrailingNode } from "@tiptap/extensions/trailing-node";
 import type { AnyExtension } from "@tiptap/react";
-import { common, createLowlight } from "lowlight";
 import {
   PromptDecorationExtension,
   type PromptDecorationExtensionOptions,
 } from "./prompt-decoration-extension";
 import { PromptMentionExtension } from "./prompt-mention-extension";
+import { codeHighlighter } from "./markdown/highlight";
 import {
   MarkdownInputExtension,
   SourceModeGuard,
@@ -45,8 +45,6 @@ import { MarkdownPasteExtension } from "./markdown/paste";
 interface PromptEditorExtensionsOptions extends PromptDecorationExtensionOptions {
   getPlaceholder: () => string;
 }
-
-const lowlight = createLowlight(common);
 
 /** Bold and italic remember `_` delimiters so `__init__.py` round-trips. */
 const markerAttribute = {
@@ -84,7 +82,7 @@ const MarkdownCodeBlock = CodeBlockLowlight.extend({
     ];
   },
 }).configure({
-  lowlight,
+  lowlight: codeHighlighter,
   defaultLanguage: null,
   enableTabIndentation: true,
   tabSize: 2,
