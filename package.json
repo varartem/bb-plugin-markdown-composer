@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-markdown-composer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "A WYSIWYG Markdown composer for BB: live formatting, lists, checklists, links, code with highlighting, tables and a Markdown source view.",
   "license": "MIT",
